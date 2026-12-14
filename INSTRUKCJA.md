@@ -1,8 +1,9 @@
 # OMICS 2026 — przygotowanie środowiska (Docker + JupyterLab)
 
-Na zajęciach pracujemy w gotowym obrazie Dockera `matdawidziuk/omics-genomika:1.1.0`.
+Na zajęciach pracujemy w gotowym obrazie Dockera `matdawidziuk/omics-genomika:1.2.0`.
 Instrukcja jest wspólna dla **Windows**, **Linux** i **macOS** — komendy są identyczne
-na wszystkich systemach.
+na wszystkich systemach. Obraz jest przygotowany zarówno dla procesorów Intel/AMD, jak
+i Apple (M1–M4) — Docker sam pobierze wersję pasującą do Twojego komputera.
 
 > **Ważne:** wyniki pracy (notatniki, pobrane pliki referencyjne, BAM/VCF) zapisują się
 > w folderze na Twoim komputerze — nie znikają po zamknięciu kontenera. Odpowiada za to
@@ -69,14 +70,15 @@ Jeśli zobaczysz „Hello from Docker!", wszystko jest w porządku.
 ## 3. Pobranie obrazu
 
 ```bash
-docker pull --platform linux/amd64 matdawidziuk/omics-genomika:1.1.0
+docker pull matdawidziuk/omics-genomika:1.2.0
 ```
 
 Pobieranie trwa kilkanaście minut (zależnie od łącza). Zrób to **przed zajęciami**.
 
-> `--platform linux/amd64` jest potrzebne na Macach z procesorem Apple (M1–M4) — obraz
-> jest zbudowany tylko dla architektury x86. Na pozostałych systemach ta opcja niczego
-> nie zmienia, więc zostawiamy ją wszędzie dla uproszczenia.
+> **Masz już obraz `1.1.0`?** Pobierz wersję `1.2.0` — na Macach z procesorem Apple
+> działa natywnie (wersja 1.1.0 wymagała emulacji i kernel `omics-genomika` często się
+> nie uruchamiał). Starą wersję możesz potem usunąć, żeby zwolnić ok. 10 GB:
+> `docker rmi matdawidziuk/omics-genomika:1.1.0`
 
 ---
 
@@ -94,9 +96,9 @@ pobrane, komenda tylko zaciągnie najnowsze poprawki.
 ```bash
 mkdir -p ~/omics-genomika
 
-docker run --rm --platform linux/amd64 \
+docker run --rm \
   -v "$HOME/omics-genomika:/work" -e HOME=/tmp \
-  --entrypoint bash matdawidziuk/omics-genomika:1.1.0 \
+  --entrypoint bash matdawidziuk/omics-genomika:1.2.0 \
   -c 'if [ -d /work/git/edugen_pub ]; then git -C /work/git/edugen_pub pull; else git clone https://github.com/IMID/edugen_pub /work/git/edugen_pub; fi'
 ```
 
@@ -143,10 +145,10 @@ plików z Eksploratora Windows, wpisz w pasku adresu:
 ## 5. Uruchomienie JupyterLab — **przy każdych zajęciach**
 
 ```bash
-docker run --rm -it --platform linux/amd64 \
+docker run --rm -it \
   -p 127.0.0.1:8888:8888 \
   -v "$HOME/omics-genomika:/home/jovyan/work" \
-  matdawidziuk/omics-genomika:1.1.0 \
+  matdawidziuk/omics-genomika:1.2.0 \
   jupyter-lab --ip='*' --NotebookApp.token='' --NotebookApp.password='' \
   --notebook-dir=/home/jovyan/work
 ```
@@ -188,11 +190,11 @@ Zdarza się, gdy Twój identyfikator użytkownika nie jest równy 1000 (sprawdzi
 Uruchom wtedy kontener tak:
 
 ```bash
-docker run --rm -it --platform linux/amd64 \
+docker run --rm -it \
   -p 127.0.0.1:8888:8888 \
   -v "$HOME/omics-genomika:/home/jovyan/work" \
   --user root -e NB_UID=$(id -u) -e NB_GID=$(id -g) -e CHOWN_HOME=yes -e CHOWN_HOME_OPTS=-R \
-  matdawidziuk/omics-genomika:1.1.0 \
+  matdawidziuk/omics-genomika:1.2.0 \
   start.sh jupyter-lab --ip='*' --NotebookApp.token='' --NotebookApp.password='' \
   --notebook-dir=/home/jovyan/work
 ```
@@ -211,3 +213,14 @@ rm -rf ~/omics-genomika
 
 **Windows: `docker: command not found` w terminalu Ubuntu**
 Nie jest włączona integracja WSL — wróć do kroku 1, punkt 3.
+
+**Mac z procesorem Apple: `GenomicsDBImport` kończy się błędem `Could not load genomicsdb native library`**
+Narzędzie GenomicsDBImport z pakietu GATK nie ma wersji dla procesorów Apple. Pliki gVCF
+połącz wtedy narzędziem `CombineGVCFs`, a wynik podaj do `GenotypeGVCFs` zamiast `gendb://...`:
+
+```bash
+gatk CombineGVCFs -R ref/ref.fasta \
+  -V gvcf/mother.g.vcf.gz -V gvcf/father.g.vcf.gz -V gvcf/son.g.vcf.gz \
+  -L 20:10,000,000-10,200,000 -O sandbox/trio.g.vcf.gz
+gatk GenotypeGVCFs -R ref/ref.fasta -V sandbox/trio.g.vcf.gz -O sandbox/trioGGVCF.vcf
+```
